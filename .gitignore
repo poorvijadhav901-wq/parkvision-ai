@@ -1,0 +1,42 @@
+.env
+.env.*
+*.env
+**/.env
+**/.env.*
+*.pem
+*.key
+credentials.json
+secrets.json
+
+# Virtual environments and package caches
+.venv/
+venv/
+env/
+node_modules/
+__pycache__/
+*.py[cod]
+
+# Logs and runtime output
+*.log
+logs/
+
+# Local databases
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+
+# Uploaded CCTV/snapshot images and large temporary files
+uploads/
+**/uploads/
+cctv/
+**/cctv/
+*.tmp
+*.temp
+temp/
+tmp/
+*.part
+
+# OS/editor files
+.DS_Store
+Thumbs.db
