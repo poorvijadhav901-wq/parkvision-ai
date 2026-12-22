@@ -270,7 +270,7 @@ class EntryRequest(BaseModel):
     floor: Optional[str] = None
 
 
-@app.post("/api/entry/smart", dependencies=[Depends(demo_write_block)])
+@app.post("/api/entry/smart")
 def smart_entry(body: EntryRequest):
     plate = normalized_plate(body.plate)
     kinds = {"car", "motorcycle", "bus", "truck"}

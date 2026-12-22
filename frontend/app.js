@@ -39,9 +39,25 @@ const pageTitles = {
   zones:'Mall Zones',ev:'EV Charging',reservations:'Reservations',revenue:'Revenue and Billing',
   analytics:'Analytics and Reports',history:'Vehicle History',notifications:'Notifications',settings:'Admin Settings'
 };
-worldView = createWorld();
-refresh().catch(error => toast(error.message, true));
-['entryBtn','exitBtn','reserveBtn','noticeBtn','settingsBtn'].forEach(id => {
+try {
+  worldView = createWorld();
+  refresh().catch(error => {
+    const loading = $('#worldLoading');
+    if (loading) {
+      loading.textContent = `Unable to load 3D parking: ${error.message}`;
+      loading.style.display = 'grid';
+    }
+    toast(error.message, true);
+  });
+} catch (error) {
+  const loading = $('#worldLoading');
+  if (loading) {
+    loading.textContent = `Unable to load 3D parking: ${error.message}`;
+    loading.style.display = 'grid';
+  }
+  toast(error.message, true);
+}
+['exitBtn','reserveBtn','noticeBtn','settingsBtn'].forEach(id => {
   const button = $('#' + id);
   if (button) {
     button.disabled = true;
@@ -296,29 +312,29 @@ function createWorld() {
       const tint = new THREE.MeshStandardMaterial({
         color: statusColor,
         transparent: true,
-        opacity: slot.status === 'disabled' ? 0.16 : 0.12,
+        opacity: slot.status === 'disabled' ? 0.22 : 0.24,
         roughness: 0.8
       });
-      const bayFloor = box(bayGroup, [1.72, 0.035, 4.4], [x, 0.055, row], tint);
+      const bayFloor = box(bayGroup, [1.72, 0.035, 4.4], [x, 0.145, row], tint);
       bayFloor.userData.slot = slot;
 
       const white = new THREE.MeshBasicMaterial({ color: 0xf4f6f5 });
-      box(bayGroup, [0.055, 0.05, 4.35], [x - 0.86, 0.09, row], white).userData.slot = slot;
-      box(bayGroup, [0.055, 0.05, 4.35], [x + 0.86, 0.09, row], white).userData.slot = slot;
-      box(bayGroup, [1.72, 0.05, 0.055], [x, 0.09, row - 2.18], white).userData.slot = slot;
-      box(bayGroup, [1.72, 0.05, 0.055], [x, 0.09, row + 2.18], white).userData.slot = slot;
+      box(bayGroup, [0.055, 0.05, 4.35], [x - 0.86, 0.17, row], white).userData.slot = slot;
+      box(bayGroup, [0.055, 0.05, 4.35], [x + 0.86, 0.17, row], white).userData.slot = slot;
+      box(bayGroup, [1.72, 0.05, 0.055], [x, 0.17, row - 2.18], white).userData.slot = slot;
+      box(bayGroup, [1.72, 0.05, 0.055], [x, 0.17, row + 2.18], white).userData.slot = slot;
       const points = [
-        new THREE.Vector3(x - 0.86, 0.11, row - 2.18),
-        new THREE.Vector3(x + 0.86, 0.11, row - 2.18),
-        new THREE.Vector3(x + 0.86, 0.11, row + 2.18),
-        new THREE.Vector3(x - 0.86, 0.11, row + 2.18),
+        new THREE.Vector3(x - 0.86, 0.18, row - 2.18),
+        new THREE.Vector3(x + 0.86, 0.18, row - 2.18),
+        new THREE.Vector3(x + 0.86, 0.18, row + 2.18),
+        new THREE.Vector3(x - 0.86, 0.18, row + 2.18),
       ];
       const outline = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(points),
         new THREE.LineBasicMaterial({ color: selectedSlotId === slot.id ? 0xffffff : statusColor }));
       outline.userData.slot = slot;
       bayGroup.add(outline);
       const numberLabel = createFloorSlotLabel(slot.id);
-      numberLabel.position.set(x, 0.115, row + (row < 0 ? -1.62 : 1.62));
+      numberLabel.position.set(x, 0.185, row + (row < 0 ? -1.62 : 1.62));
       numberLabel.userData.slot = slot;
       bayGroup.add(numberLabel);
 
@@ -338,6 +354,7 @@ function createWorld() {
           bike.add(frame);
           bike.traverse(object => { if (object.isMesh) object.userData.slot = slot; });
           bike.position.set(x, 0, row);
+          bike.rotation.y = row < 0 ? Math.PI : 0;
           bike.scale.setScalar(0.78);
           bayGroup.add(bike);
         } else if (kind === 'bus' || kind === 'truck') {
@@ -352,11 +369,13 @@ function createWorld() {
           bus.add(windows);
           bus.traverse(object => { if (object.isMesh) object.userData.slot = slot; });
           bus.position.set(x, 0, row);
+          bus.rotation.y = row < 0 ? Math.PI : 0;
           bayGroup.add(bus);
         } else {
           bayGroup.add(createDetailedCar(slot, $('#demoVehicleVariety').checked));
           const vehicleGroup = bayGroup.children[bayGroup.children.length - 1];
           vehicleGroup.position.set(x, 0, row);
+          vehicleGroup.rotation.y = row < 0 ? Math.PI : 0;
           vehicleGroup.scale.setScalar(0.78);
         }
       }
@@ -395,7 +414,6 @@ function createWorld() {
     requestAnimationFrame(animate);
   }
   animate();
-  $('#worldLoading').style.display = 'none';
   return { draw, resize, clearSelection, resetView, topView };
 }
 
@@ -551,6 +569,7 @@ async function refresh(){
   $('#analyticsFloors').innerHTML=Object.entries(analytics.floors).map(([n,v])=>`<div class="bar-row"><b>${n}</b><div class="bar"><i style="width:${v.occupancy}%"></i></div><span>${v.occupancy}%</span></div>`).join('');
   $('#analyticsCategories').innerHTML=Object.entries(analytics.categories).map(([k,v])=>`<div class="bar-row"><b>${k}</b><div class="bar"><i style="width:${v?100:0}%"></i></div><span>${v}</span></div>`).join('');
   worldView?.draw(); worldView?.resetView(); worldView?.resize();
+  if ($('#worldLoading')) $('#worldLoading').style.display = 'none';
 }
 
 function renderHistory(visits){
