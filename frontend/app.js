@@ -57,7 +57,7 @@ try {
   }
   toast(error.message, true);
 }
-['exitBtn','reserveBtn','noticeBtn','settingsBtn'].forEach(id => {
+['reserveBtn','noticeBtn','settingsBtn'].forEach(id => {
   const button = $('#' + id);
   if (button) {
     button.disabled = true;

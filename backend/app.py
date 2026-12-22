@@ -221,7 +221,7 @@ def entry(body: Entry):
     return {"ticket": ticket, "slot": free["id"], "plate": plate, "floor": free["id"].split("-")[0]}
 
 
-@app.post("/api/exit", dependencies=[Depends(demo_write_block)])
+@app.post("/api/exit")
 def leave(body: Exit):
     ticket = body.ticket.strip().upper()
     rates = {"car": 40, "motorcycle": 20, "bus": 100, "truck": 100}
@@ -309,7 +309,7 @@ class PlateExit(BaseModel):
     paid: bool = True
 
 
-@app.post("/api/exit/plate", dependencies=[Depends(demo_write_block)])
+@app.post("/api/exit/plate")
 def leave_by_plate(body: PlateExit):
     plate = normalized_plate(body.plate)
     visit = db.execute("SELECT * FROM visits WHERE plate=? AND exit IS NULL", (plate,)).fetchone()
