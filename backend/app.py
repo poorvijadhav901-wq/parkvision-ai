@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 ROOT = Path(__file__).resolve().parent
-DB_PATH = ROOT / "parking.db"
+DB_PATH = Path("/tmp/parking.db") if os.getenv("VERCEL") else ROOT / "parking.db"
 lock = threading.RLock()
 db = sqlite3.connect(DB_PATH, check_same_thread=False)
 db.row_factory = sqlite3.Row
