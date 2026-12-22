@@ -11,22 +11,12 @@ cd C:\path\to\parkvision-ai\parkvision
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r backend\requirements.txt
-$env:ADMIN_PASSWORD="<choose-a-private-admin-password>"
 python -m uvicorn app:app --app-dir backend --host 127.0.0.1 --port 8001
 ```
 
 Open http://127.0.0.1:8001.
 
-Set `ADMIN_PASSWORD` before startup. For PBKDF2 password hash authentication, set `ADMIN_PASSWORD_HASH` to `pbkdf2_sha256$<salt>$<200000-iteration hex digest>` instead; do not commit the password or hash.
-
-Password reset: set `PARKVISION_RESET_SECRET` before startup to enable the login-page “Forgot password?” flow. The reset secret is server-side only and should not be placed in frontend code or committed to source control. A reset is demonstration/local recovery only; production deployments should use an authenticated identity provider and audited recovery process.
-
-```powershell
-$env:PARKVISION_RESET_SECRET="<your-private-reset-secret>"
-python -m uvicorn app:app --app-dir backend --host 127.0.0.1 --port 8001
-```
-
-Four-digit PINs are weak credentials. If used for an exhibition/demo, set a new PIN of at least 4 characters and keep the reset secret private.
+The public deployment opens directly in demo mode without an account or password. Mutating APIs are disabled server-side.
 
 Optional AI setup:
 
@@ -55,9 +45,8 @@ EasyOCR is optional plate-OCR support; model files may download on first OCR use
 
 ## API
 
-Protected routes use `x-token` returned by `POST /api/login`.
+Public read routes:
 
-- `POST /api/login`
 - `GET /api/state`
 - `POST /api/entry`
 - `POST /api/exit`
@@ -73,6 +62,8 @@ Protected routes use `x-token` returned by `POST /api/login`.
 - `GET /api/notifications`
 - `POST /api/notifications`
 - `GET /api/detections`
+
+Mutating routes return 403 in public demo mode. Authentication routes are disabled.
 
 Detection is an upload-based image analysis feature, not live CCTV monitoring.
 

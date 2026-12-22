@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
-let token = '', slots = [], floor = 'B1', worldView;
+let slots = [], floor = 'B1', worldView;
 
 function toast(message, error = false) {
   const el = document.createElement('div');
@@ -18,7 +18,7 @@ async function api(path, body, method = body ? 'POST' : 'GET') {
   const form = body instanceof FormData;
   const response = await fetch('/api/' + path, {
     method,
-    headers: { 'x-token': token, ...(body && !form ? { 'content-type': 'application/json' } : {}) },
+    headers: { ...(body && !form ? { 'content-type': 'application/json' } : {}) },
     body: form ? body : body ? JSON.stringify(body) : undefined,
   });
   const raw = await response.text();
@@ -33,49 +33,21 @@ async function api(path, body, method = body ? 'POST' : 'GET') {
   return data;
 }
 
-$('#loginForm').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  try {
-    token = (await api('login', { password: $('#password').value })).token;
-    $('#loginScreen').hidden = true;
-    $('#app').hidden = false;
-    worldView = createWorld();
-    await refresh();
-  } catch (error) { toast(error.message, true); }
-});
-
-$('#forgotPassword').addEventListener('click', () => {
-  $('#resetBox').hidden = false;
-  $('#resetSecret').focus();
-});
-$('#resetCancel').addEventListener('click', () => {
-  $('#resetBox').hidden = true;
-  $('#resetSecret').value = '';
-  $('#newPassword').value = '';
-});
-$('#resetSubmit').addEventListener('click', async () => {
-  if (!$('#resetSecret').value || !$('#newPassword').value) return toast('Enter the reset secret and new password', true);
-  try {
-    const response = await fetch('/api/password/reset', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ reset_secret: $('#resetSecret').value, new_password: $('#newPassword').value }),
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Password reset failed');
-    $('#resetBox').hidden = true;
-    $('#resetSecret').value = '';
-    $('#newPassword').value = '';
-    toast('Password reset. Sign in with the new password.');
-  } catch (error) { toast(error.message, true); }
-});
-
 const pageTitles = {
   overview:'Overview',live3d:'Live 3D Parking',entry:'Vehicle Entry',exit:'Vehicle Exit',
   aidetection:'AI Vehicle Detection',cctv:'CCTV Monitoring',parking:'Parking Management',
   zones:'Mall Zones',ev:'EV Charging',reservations:'Reservations',revenue:'Revenue and Billing',
   analytics:'Analytics and Reports',history:'Vehicle History',notifications:'Notifications',settings:'Admin Settings'
 };
+worldView = createWorld();
+refresh().catch(error => toast(error.message, true));
+['entryBtn','exitBtn','reserveBtn','noticeBtn','settingsBtn'].forEach(id => {
+  const button = $('#' + id);
+  if (button) {
+    button.disabled = true;
+    button.title = 'Changes are disabled in public demo mode';
+  }
+});
 $$('.nav button').forEach((button) => button.addEventListener('click', () => {
   $$('.nav button').forEach((b) => b.classList.toggle('active', b === button));
   $$('.page').forEach((page) => page.classList.toggle('active', page.id === button.dataset.page));
@@ -553,11 +525,6 @@ async function selectSlot(slot){
     <div><span>Zone</span>${slot.zone}</div><div><span>Category</span>${slot.category}</div>
     <div><span>Vehicle</span>${slot.plate||'—'}</div><div><span>Type</span>${slot.kind||'—'}</div>
     <div><span>Entry</span>${slot.entry?new Date(slot.entry*1000).toLocaleString():'—'}</div><div><span>Ticket</span>${slot.ticket||'—'}</div></div>`;
-  if(slot.status!=='occupied'){
-    const actions=document.createElement('div');actions.className='slot-actions';
-    ['available','reserved','disabled'].forEach(status=>{const b=document.createElement('button');b.textContent=status;b.onclick=async()=>{try{await api(`slot/${slot.id}/${status}`,null,'POST');toast(`${slot.id} marked ${status}`);await refresh();}catch(e){toast(e.message,true)}};actions.append(b)});
-    $('#slotDetail').append(actions);
-  }
 }
 
 async function refresh(){
@@ -660,6 +627,12 @@ $('#aiFile').addEventListener('change', () => {
     $('#aiUploadStatus').textContent = 'Choose a JPG or PNG image.';
     return;
   }
+  if (file.size > 10 * 1024 * 1024) {
+    $('#aiPreview').textContent = 'File too large';
+    $('#aiUploadStatus').textContent = 'The image exceeds the 10 MB limit.';
+    toast('The image exceeds the 10 MB limit.', true);
+    return;
+  }
   const extension = (file.name.split('.').pop() || '').toLowerCase();
   if (!['jpg', 'jpeg', 'png'].includes(extension)) {
     $('#aiPreview').textContent = 'Unsupported format';
@@ -711,6 +684,8 @@ $('#detectBtn').onclick = async () => {
 
 $('#cctvUseBtn').onclick=()=>{
   const file=$('#cctvFile').files[0];if(!file)return toast('Choose a CCTV snapshot',true);
+  if (!['image/jpeg','image/png','image/webp'].includes(file.type)) return toast('Choose a JPG, PNG or WebP CCTV snapshot',true);
+  if (file.size > 10 * 1024 * 1024) return toast('The CCTV snapshot exceeds the 10 MB limit.',true);
   $('#cctvPreview').className='';$('#cctvPreview').innerHTML=`<img src="${URL.createObjectURL(file)}" alt="Uploaded CCTV snapshot"><p class="muted">Uploaded snapshot — no live camera connected</p>`;
 };
 

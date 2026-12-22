@@ -1,5 +1,4 @@
 import base64
-import hashlib
 import io
 import json
 import math
@@ -12,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
-from fastapi import Depends, FastAPI, Header, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, HTTPException, UploadFile
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -87,39 +86,12 @@ def migrate():
 
 migrate()
 
-PASSWORD = os.getenv("ADMIN_PASSWORD")
-PASSWORD_HASH = os.getenv("ADMIN_PASSWORD_HASH")
-RESET_SECRET = os.getenv("PARKVISION_RESET_SECRET")
-tokens = set()
 model = None
 app = FastAPI(title="ParkVision AI", version="2.0")
 
 
-def password_ok(password: str) -> bool:
-    if PASSWORD_HASH:
-        try:
-            scheme, salt, digest = PASSWORD_HASH.split("$", 2)
-            if scheme != "pbkdf2_sha256":
-                return False
-            candidate = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 200_000).hex()
-            return secrets.compare_digest(candidate, digest)
-        except ValueError:
-            return False
-    return bool(PASSWORD) and secrets.compare_digest(password, PASSWORD)
-
-
-def admin(x_token: str = Header("")):
-    if x_token not in tokens:
-        raise HTTPException(status_code=401, detail="Sign in again")
-
-
-class Login(BaseModel):
-    password: str
-
-
-class PasswordReset(BaseModel):
-    reset_secret: str
-    new_password: str = Field(min_length=4, max_length=64)
+def demo_write_block():
+    raise HTTPException(status_code=403, detail="Demo mode: changes are disabled")
 
 
 class Entry(BaseModel):
@@ -165,31 +137,7 @@ def normalized_plate(raw):
     return plate
 
 
-@app.post("/api/login")
-def login(body: Login):
-    if not PASSWORD_HASH and not PASSWORD:
-        raise HTTPException(status_code=503, detail="Admin password is not configured on the server")
-    if not password_ok(body.password):
-        raise HTTPException(status_code=401, detail="Wrong password")
-    token = secrets.token_hex(24)
-    tokens.add(token)
-    return {"token": token}
-
-
-@app.post("/api/password/reset")
-def reset_password(body: PasswordReset):
-    global PASSWORD, PASSWORD_HASH
-    if not RESET_SECRET:
-        raise HTTPException(status_code=503, detail="Password reset is not configured on the server")
-    if not secrets.compare_digest(body.reset_secret, RESET_SECRET):
-        raise HTTPException(status_code=401, detail="Invalid reset secret")
-    PASSWORD = body.new_password
-    PASSWORD_HASH = None
-    tokens.clear()
-    return {"ok": True}
-
-
-@app.get("/api/state", dependencies=[Depends(admin)])
+@app.get("/api/state")
 def state():
     with lock:
         slots = [dict(r) for r in db.execute("""
@@ -238,7 +186,7 @@ def state():
     }
 
 
-@app.post("/api/entry", dependencies=[Depends(admin)])
+@app.post("/api/entry", dependencies=[Depends(demo_write_block)])
 def entry(body: Entry):
     plate = normalized_plate(body.plate)
     kinds = {"car": "car", "motorcycle": "motorcycle", "motorbike": "motorcycle",
@@ -273,7 +221,7 @@ def entry(body: Entry):
     return {"ticket": ticket, "slot": free["id"], "plate": plate, "floor": free["id"].split("-")[0]}
 
 
-@app.post("/api/exit", dependencies=[Depends(admin)])
+@app.post("/api/exit", dependencies=[Depends(demo_write_block)])
 def leave(body: Exit):
     ticket = body.ticket.strip().upper()
     rates = {"car": 40, "motorcycle": 20, "bus": 100, "truck": 100}
@@ -300,7 +248,7 @@ def leave(body: Exit):
     }
 
 
-@app.post("/api/slot/{sid}/{status}", dependencies=[Depends(admin)])
+@app.post("/api/slot/{sid}/{status}", dependencies=[Depends(demo_write_block)])
 def set_slot(sid: str, status: str):
     if status not in ("available", "reserved", "disabled"):
         raise HTTPException(status_code=400, detail="Bad status")
@@ -322,7 +270,7 @@ class EntryRequest(BaseModel):
     floor: Optional[str] = None
 
 
-@app.post("/api/entry/smart", dependencies=[Depends(admin)])
+@app.post("/api/entry/smart", dependencies=[Depends(demo_write_block)])
 def smart_entry(body: EntryRequest):
     plate = normalized_plate(body.plate)
     kinds = {"car", "motorcycle", "bus", "truck"}
@@ -361,7 +309,7 @@ class PlateExit(BaseModel):
     paid: bool = True
 
 
-@app.post("/api/exit/plate", dependencies=[Depends(admin)])
+@app.post("/api/exit/plate", dependencies=[Depends(demo_write_block)])
 def leave_by_plate(body: PlateExit):
     plate = normalized_plate(body.plate)
     visit = db.execute("SELECT * FROM visits WHERE plate=? AND exit IS NULL", (plate,)).fetchone()
@@ -370,7 +318,7 @@ def leave_by_plate(body: PlateExit):
     return leave(Exit(ticket=visit["ticket"], paid=body.paid))
 
 
-@app.get("/api/analytics", dependencies=[Depends(admin)])
+@app.get("/api/analytics")
 def analytics():
     today = today_start()
     month = time.mktime(datetime(datetime.now().year, datetime.now().month, 1).timetuple())
@@ -402,22 +350,22 @@ def analytics():
     }
 
 
-@app.get("/api/history", dependencies=[Depends(admin)])
+@app.get("/api/history")
 def history():
     return {"visits": rows("SELECT * FROM visits ORDER BY entry DESC LIMIT 200")}
 
 
-@app.get("/api/detections", dependencies=[Depends(admin)])
+@app.get("/api/detections")
 def detections():
     return {"detections": rows("SELECT * FROM detections ORDER BY created DESC LIMIT 100")}
 
 
-@app.get("/api/reservations", dependencies=[Depends(admin)])
+@app.get("/api/reservations")
 def reservations():
     return {"reservations": rows("SELECT * FROM reservations ORDER BY start_time DESC")}
 
 
-@app.post("/api/reservations", dependencies=[Depends(admin)])
+@app.post("/api/reservations", dependencies=[Depends(demo_write_block)])
 def create_reservation(body: Reservation):
     plate = normalized_plate(body.plate)
     with lock:
@@ -433,12 +381,12 @@ def create_reservation(body: Reservation):
     return {"ok": True, "slot": slot["id"]}
 
 
-@app.get("/api/notifications", dependencies=[Depends(admin)])
+@app.get("/api/notifications")
 def notifications():
     return {"notifications": rows("SELECT * FROM notifications ORDER BY created DESC")}
 
 
-@app.post("/api/notifications", dependencies=[Depends(admin)])
+@app.post("/api/notifications", dependencies=[Depends(demo_write_block)])
 def create_notification(body: Notification):
     with lock:
         db.execute("INSERT INTO notifications(created,severity,title,message) VALUES(?,?,?,?)",
@@ -446,13 +394,13 @@ def create_notification(body: Notification):
     return {"ok": True}
 
 
-@app.post("/api/notifications/{notification_id}/acknowledge", dependencies=[Depends(admin)])
+@app.post("/api/notifications/{notification_id}/acknowledge", dependencies=[Depends(demo_write_block)])
 def acknowledge_notification(notification_id: int):
     with lock:
         db.execute("UPDATE notifications SET acknowledged=1 WHERE id=?", (notification_id,))
     return {"ok": True}
 
-@app.post("/api/detect", dependencies=[Depends(admin)])
+@app.post("/api/detect")
 async def detect(file: UploadFile):
     global model
     filename = (file.filename or "").lower()
@@ -506,9 +454,6 @@ async def detect(file: UploadFile):
         names = result.names
         found = [{"kind": names[int(box.cls)], "confidence": round(float(box.conf), 3)}
                  for box in result.boxes]
-        with lock:
-            db.execute("INSERT INTO detections(created,source,count,results) VALUES(?,?,?,?)",
-                       (time.time(), "Uploaded image", len(found), json.dumps(found)))
         return {
             "image": "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode(),
             "found": found,
@@ -521,7 +466,7 @@ async def detect(file: UploadFile):
 ocr_reader = None
 
 
-@app.post("/api/ocr/plate", dependencies=[Depends(admin)])
+@app.post("/api/ocr/plate")
 async def read_plate(file: UploadFile):
     global ocr_reader
     if not file.filename or not file.filename.lower().endswith((".jpg", ".jpeg", ".png")):
@@ -561,13 +506,13 @@ async def read_plate(file: UploadFile):
     return {"candidates": candidates, "plate": candidates[0]["text"] if candidates else "", "engine": "EasyOCR"}
 
 
-@app.get("/api/settings", dependencies=[Depends(admin)])
+@app.get("/api/settings")
 def get_settings():
     values = {r["key"]: r["value"] for r in rows("SELECT * FROM settings")}
     return {"settings": values}
 
 
-@app.post("/api/settings", dependencies=[Depends(admin)])
+@app.post("/api/settings", dependencies=[Depends(demo_write_block)])
 def save_settings(body: dict):
     with lock:
         for key, value in body.items():
@@ -576,7 +521,7 @@ def save_settings(body: dict):
     return {"ok": True}
 
 
-@app.get("/api/ev", dependencies=[Depends(admin)])
+@app.get("/api/ev")
 def ev_status():
     ev_slots = rows("SELECT * FROM slots WHERE category='EV' ORDER BY id")
     return {
